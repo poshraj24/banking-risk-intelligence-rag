@@ -1,22 +1,6 @@
 # Banking Risk Intelligence: Fraud Detection Project Summary
 
-> Interview prep: the whole story from problem to conclusion. Every number below comes from the notebooks
-> (`01_dataset_understanding`, `02_dataset_cleaning`, `03_modelling`) and `models/model_card.json`.
 
----
-
-## 0. The 30-second pitch
-
-> "I built a fraud-scoring model on ~590k real card-not-present transactions from the IEEE-CIS / Vesta dataset.
-> The data was hard: 3.5% fraud, 434 mostly anonymised columns, and 414 of them with missing values, missing in
-> structured blocks. I treated missingness as signal, engineered card-level features, and split by **time**, not at random,
-> so the evaluation looks like real deployment. A LightGBM model reached **0.90 ROC-AUC and 0.54 PR-AUC** on the
-> last six weeks of data it never saw (a random ranker gets 0.034 PR-AUC). I set the alert threshold with a cost
-> model instead of using 0.5: it catches **71% of fraud while reviewing ~10% of transactions** and cuts expected fraud
-> cost by **~52%** on the holdout. Every score comes with SHAP reason codes so an analyst, or an AI assistant, can
-> explain *why* a transaction was flagged."
-
----
 
 ## 1. Problem statement
 
@@ -200,7 +184,7 @@ metrics, thresholds, data windows, limitations), the scored holdout with reason 
 
 ---
 
-## 7. Limitations and next steps (good to raise yourself in an interview)
+## 7. Limitations and next steps 
 
 | Limitation | What I'd do next |
 |---|---|
@@ -213,26 +197,3 @@ metrics, thresholds, data windows, limitations), the scored holdout with reason 
 | V/C/D/M features are anonymised, so reason codes name them but can't describe them | With a real bank's data, map them to business meaning |
 | Portal / RAG assistant not built yet (`app/`, `rag/` are scaffolding) | Next phase: consume `holdout_scored.parquet` + reason codes + model card |
 
----
-
-## 8. Likely interview questions with short answers
-
-**Why not accuracy?** At 96.5% legit, predicting "never fraud" gets 96.5% accuracy and catches nothing.
-
-**Why PR-AUC over ROC-AUC?** ROC-AUC counts true negatives, which are plentiful here and make it look optimistic. PR-AUC only looks at how pure and complete the flagged set is, which is what fraud ops care about.
-
-**Why a time-based split?** Fraud patterns change, and in production you always score the future. A random split lets the model see later behaviour of the same cards, which inflates the scores.
-
-**Why not impute missing values?** The missingness is structured (block-wise, MNAR) and predictive. Imputing a median would hide that. Trees handle NaNs natively, and I added `_isnan` flags as well.
-
-**Why no SMOTE / class weights?** Reweighting or resampling distorts predicted probabilities, and I needed calibrated scores for thresholds and expected-loss estimates. Ranking (AUC) is unaffected by imbalance for GBMs, and I handled imbalance at the **decision** level with a cost-based threshold.
-
-**Why is the threshold 0.003 and not 0.5?** 0.5 is arbitrary. Missing a fraud costs about $150 on average and a review costs $10, so it pays to review anything with even a small fraud probability. The cost curve picks the point that minimises total cost.
-
-**How do you prevent leakage?** I built the split last, recomputed card aggregates on training rows only, made all tuning decisions on the ES slice, used the holdout once, used frequency rather than target encoding, and documented the remaining small leak.
-
-**How would you monitor it in production?** Score PSI and feature PSI weekly, weekly PR-AUC once chargeback labels arrive, alert rate and precision. Retrain on drift or on a schedule.
-
-**Why LightGBM over XGBoost?** Better ES PR-AUC (0.668 vs 0.645), half the training time, and it was chosen *before* looking at holdout.
-
-**What does the top feature `C13` mean?** C-columns are anonymised counts (e.g., how many addresses or cards are linked to the payment). Vesta doesn't disclose exact meanings. That is a real limitation for explainability with this dataset.
